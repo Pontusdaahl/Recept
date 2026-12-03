@@ -256,13 +256,40 @@ const addItem = (name, recipe = null, amount = "") => addDoc(collection(db, "ite
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 let listening = false, recognizer = null;
 const NUMWORDS = { en: 1, ett: 1, två: 2, tre: 3, fyra: 4, fem: 5, sex: 6, sju: 7, åtta: 8, nio: 9, tio: 10, tolv: 12, femton: 15, tjugo: 20, halv: "½", halvt: "½", halva: "½" };
+// Ord som beskriver nästa ord ("färsk basilika") – dela aldrig efter dem.
+const NOSPLIT = new Set(["färsk", "färska", "färskt", "rökt", "fryst", "frysta", "gul", "gula", "röd", "röda", "grön", "gröna", "vit", "vita", "svart", "svarta", "stor", "stora", "liten", "små", "hel", "hela", "riven", "hackad", "krossade", "lagrad", "mild", "kokt"]);
+const LETTER = /[a-zåäöéèü]/;
+// Slutar texten med en känd vara (från ordlistan eller sådant appen har lärt sig)?
+function endsWithItem(piece) {
+  const k = piece.toLowerCase();
+  if (state.learned[itemKey(piece)]) return true;
+  return KEYWORDS.some(([w]) => !NOSPLIT.has(w) && k.endsWith(w) &&
+    (k.length === w.length || !LETTER.test(k[k.length - w.length - 1]) || w.length > 3));
+}
+// "nötfärs gröna ärtor" → ["nötfärs", "gröna ärtor"]
+function splitKnown(chunk) {
+  const words = chunk.split(/\s+/).filter(Boolean), out = [];
+  let cur = [];
+  words.forEach((w, i) => {
+    cur.push(w);
+    const next = words[i + 1];
+    if (next && !/^(till|för|med|utan|eller|à|a)$/.test(next) && !new RegExp(`^(${UNITS})$`, "i").test(next)
+        && endsWithItem(cur.join(" "))) { out.push(cur.join(" ")); cur = []; }
+  });
+  if (cur.length) out.push(cur.join(" "));
+  return out;
+}
+// Vanliga felhörningar från taligenkänningen.
+const SPEECH_FIX = [[/\bgröna örtor\b/g, "gröna ärtor"]];
 // "Lägg till gul lök, mjölk och tre ägg" → Gul lök, Mjölk, Ägg (3)
 function speechToItems(text) {
-  return text.toLowerCase()
+  let t = text.toLowerCase();
+  SPEECH_FIX.forEach(([re, to]) => { t = t.replace(re, to); });
+  return t
     .replace(/^\s*(och\s+)?(lägg till|lägga till|lägg in|köp|vi behöver)\s+/i, "")
     .split(/\s*(?:,|\boch\b|\bsamt\b)\s*/)
-    .map(t => t.replace(/[.!?]+$/, "").trim()
-      .replace(/^(\S+)(?=\s)/, w => NUMWORDS[w] !== undefined ? String(NUMWORDS[w]) : w))
+    .flatMap(c => splitKnown(c.replace(/[.!?]+$/, "").trim()))
+    .map(c => c.replace(/^(\S+)(?=\s)/, w => NUMWORDS[w] !== undefined ? String(NUMWORDS[w]) : w))
     .filter(Boolean)
     .map(parseIng).filter(Boolean);
 }
