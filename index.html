@@ -140,7 +140,7 @@ const CATS = [
 ];
 const ings = r => (r.ingredients || []).map(i => typeof i === "string" ? { name: i, amount: "" } : i);
 // Adress till Cloudflare Worker som hämtar recept från länkar (tom = länkimport avstängd).
-const IMPORT_URL = "";
+const IMPORT_URL = "https://recept-import.pontusdahl10.workers.dev/";
 
 // Delar "2 1/2 dl strösocker" i mängd "2 1/2 dl" och ingrediens "Strösocker".
 const UNITS = "kg|hg|g|mg|l|dl|cl|ml|msk|tsk|krm|st|stk|styck|förp|förpackning(?:ar)?|paket|pkt|burk(?:ar)?|påse|påsar|knippe|knippen|kruka|krukor|klyfta|klyftor|skiva|skivor|nypa|bit(?:ar)?|portion(?:er)?|liter|gram|kilo|cups?|tbsp|tsp|oz|lb";
