@@ -33,6 +33,8 @@ button{cursor:pointer;}
 .top{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:14px;}
 .back{background:none;border:none;font-size:28px;line-height:1;padding:4px 10px 4px 0;color:var(--accent);}
 .top h1{font-family:var(--serif);font-weight:600;font-size:26px;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;}
+.home-btn{background:none;border:none;color:var(--accent);padding:8px 0 8px 12px;display:flex;align-items:center;}
+.home-btn svg{width:24px;height:24px;}
 .top .act{background:none;border:none;color:var(--accent);font-weight:500;font-size:16px;padding:8px 0 8px 8px;}
 
 /* Startsida */
@@ -147,6 +149,7 @@ const CATS = [
   { id: "nyttig",  name: "Nyttig mat",  group: "mat" },
   { id: "vardag",  name: "Vardagsmat",  group: "mat" },
   { id: "fancy",   name: "Fancy",       group: "mat" },
+  { id: "sas",     name: "Såser",       group: "mat" },
   { id: "bakning", name: "Bakning",     group: "bakning" },
 ];
 const groupCats = g => CATS.filter(c => c.group === g);
@@ -205,7 +208,8 @@ const go = path => { location.hash = "/" + path; };
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
 
 const top = (title, back, action = "") =>
-  `<div class="top"><button class="back" data-go="${back}" aria-label="Tillbaka">‹</button><h1>${esc(title)}</h1>${action}</div>`;
+  `<div class="top"><button class="back" data-go="${back}" aria-label="Tillbaka">‹</button><h1>${esc(title)}</h1>${action}
+    <button class="home-btn" data-go="" aria-label="Till startsidan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg></button></div>`;
 
 /* ---------- Vyer ---------- */
 function viewLogin() {
@@ -402,7 +406,7 @@ function viewForm(r, cat) {
 
 const rl = { cats: null, pick: null, spinning: false };
 try { rl.cats = JSON.parse(localStorage.getItem("roulette-cats")); } catch {}
-if (!Array.isArray(rl.cats)) rl.cats = groupCats("mat").map(c => c.id);
+if (!Array.isArray(rl.cats)) rl.cats = ["nyttig", "vardag", "fancy"];
 
 function viewRoulette() {
   const pool = state.recipes.filter(r => rl.cats.includes(r.category));
