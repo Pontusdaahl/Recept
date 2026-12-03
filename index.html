@@ -102,8 +102,8 @@ textarea.inp{min-height:180px;resize:vertical;line-height:1.5;}
 .field{margin-bottom:16px;}
 .field label{display:block;font-size:14px;font-weight:500;color:var(--muted);margin:0 0 6px 4px;}
 .field .hint{font-size:13px;color:var(--faint);margin:6px 0 0 4px;}
-.seg{display:flex;gap:8px;}
-.seg button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px 4px;font-size:15px;}
+.seg{display:flex;gap:8px;flex-wrap:wrap;}
+.seg button{flex:1 1 calc(50% - 4px);border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px 4px;font-size:15px;}
 .seg button.on{background:var(--ink);border-color:var(--ink);color:var(--bg);}
 .result{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:34px 20px;text-align:center;margin-top:18px;min-height:150px;
   display:flex;flex-direction:column;justify-content:center;gap:6px;}
@@ -138,11 +138,18 @@ const auth = getAuth(fb);
 // Lokal cache gör att listan fungerar även med dålig täckning i affären.
 const db = initializeFirestore(fb, { localCache: persistentLocalCache() });
 
-const CATS = [
-  { id: "nyttig", name: "Nyttig mat" },
-  { id: "vardag", name: "Vardagsmat" },
-  { id: "fancy",  name: "Fancy" },
+// Överkategorier under Recept. En grupp med en enda kategori öppnar receptlistan direkt.
+const GROUPS = [
+  { id: "mat",     name: "Mat" },
+  { id: "bakning", name: "Bakning" },
 ];
+const CATS = [
+  { id: "nyttig",  name: "Nyttig mat",  group: "mat" },
+  { id: "vardag",  name: "Vardagsmat",  group: "mat" },
+  { id: "fancy",   name: "Fancy",       group: "mat" },
+  { id: "bakning", name: "Bakning",     group: "bakning" },
+];
+const groupCats = g => CATS.filter(c => c.group === g);
 const ings = r => (r.ingredients || []).map(i => typeof i === "string" ? { name: i, amount: "" } : i);
 // Adress till Cloudflare Worker som hämtar recept från länkar (tom = länkimport avstängd).
 const IMPORT_URL = "https://recept-import.pontusdahl10.workers.dev/";
@@ -245,16 +252,27 @@ function viewList() {
       <div class="list">${done.map(itemRow).join("")}</div>` : ""}`;
 }
 
+const catRow = (name, n, go) =>
+  `<button class="row cat" data-go="${go}"><span class="name">${name}<div class="sub">${n} recept</div></span><span class="chev">›</span></button>`;
+const countIn = ids => state.recipes.filter(r => ids.includes(r.category)).length;
+
 function viewCats() {
-  return top("Recept", "") + `<div class="list">${CATS.map(c => {
-    const n = state.recipes.filter(r => r.category === c.id).length;
-    return `<button class="row cat" data-go="recept/${c.id}"><span class="name">${c.name}<div class="sub">${n} recept</div></span><span class="chev">›</span></button>`;
+  return top("Recept", "") + `<div class="list">${GROUPS.map(g => {
+    const cs = groupCats(g.id);
+    return catRow(g.name, countIn(cs.map(c => c.id)), cs.length > 1 ? "grupp/" + g.id : "recept/" + cs[0].id);
   }).join("")}</div>`;
 }
 
+function viewGroup(g) {
+  const grp = GROUPS.find(x => x.id === g);
+  if (!grp) return viewCats();
+  return top(grp.name, "recept") + `<div class="list">${groupCats(g).map(c => catRow(c.name, countIn([c.id]), "recept/" + c.id)).join("")}</div>`;
+}
+const catBack = id => { const c = CATS.find(x => x.id === id); return c && groupCats(c.group).length > 1 ? "grupp/" + c.group : "recept"; };
+
 function viewCat(cat) {
   const rs = state.recipes.filter(r => r.category === cat);
-  return top(catName(cat), "recept", `<button class="act" data-go="nytt/${cat}">+ Nytt</button>`) +
+  return top(catName(cat), catBack(cat), `<button class="act" data-go="nytt/${cat}">+ Nytt</button>`) +
     `<div class="list">${rs.length ? rs.map(r =>
       `<button class="row" data-go="r/${r.id}"><span class="name">${esc(r.name)}<div class="sub">${(r.ingredients || []).length} ingredienser</div></span><span class="chev">›</span></button>`
     ).join("") : `<div class="empty">Inga recept här än.<br>Tryck på ”+ Nytt” för att lägga till.</div>`}</div>`;
@@ -384,7 +402,7 @@ function viewForm(r, cat) {
 
 const rl = { cats: null, pick: null, spinning: false };
 try { rl.cats = JSON.parse(localStorage.getItem("roulette-cats")); } catch {}
-if (!Array.isArray(rl.cats)) rl.cats = CATS.map(c => c.id);
+if (!Array.isArray(rl.cats)) rl.cats = groupCats("mat").map(c => c.id);
 
 function viewRoulette() {
   const pool = state.recipes.filter(r => rl.cats.includes(r.category));
@@ -429,6 +447,7 @@ function render() {
   if (p === "lista") html = viewList();
   else if (p === "roulette") html = viewRoulette();
   else if (p === "recept" && a) html = viewCat(a);
+  else if (p === "grupp") html = viewGroup(a);
   else if (p === "recept") html = viewCats();
   else if (p === "r") html = viewRecipe(a);
   else if (p === "nytt") html = viewForm(null, a);
