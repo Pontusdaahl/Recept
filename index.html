@@ -280,7 +280,7 @@ function viewHome() {
 
 /* ---------- Butikens ordning ---------- */
 const DEFAULT_SECTIONS = ["Frukt och grönt", "Torrvaror", "Kryddor", "Konserver och såser", "Chark och pålägg",
-  "Kött och fisk", "Bröd", "Mejeri och ost", "Ägg", "Bakning", "Snacks och godis", "Dryck", "Frys", "Hushåll och hygien"];
+  "Kött och fisk", "Bröd", "Mejeri", "Ägg", "Bakning", "Snacks och godis", "Dryck", "Frys", "Hushåll och hygien"];
 const OTHER = "Övrigt";
 // Ordlista: avdelning → nyckelord. Längsta träffande ordet vinner, så "kokosmjölk" hamnar inte under mjölk.
 const DICT = {
@@ -288,10 +288,10 @@ const DICT = {
   "Torrvaror": "pasta spaghetti penne tagliatelle pappardelle fusilli rigatoni makaroner lasagneplattor nudlar äggnudlar risnudlar ris jasminris basmatiris fullkornsris risottoris arborio bulgur couscous quinoa linser röda linser havregryn müsli flingor ströbröd panko olja olivolja rapsolja sesamolja nötter mandlar cashewnötter pinjenötter valnötter jordnötter frön solrosfrön pumpafrön chiafrön sesamfrön tacoskal",
   "Kryddor": "salt flingsalt havssalt peppar svartpeppar vitpeppar kryddpeppar paprikapulver rökt paprikapulver curry currypulver spiskummin kummin kanel kardemumma muskot oregano timjan rosmarin torkad basilika chiliflakes cayennepeppar gurkmeja ingefärapulver vitlökspulver lökpulver lagerblad kryddmix tacokrydda buljong buljongtärning kycklingbuljong grönsaksbuljong köttbuljong hönsbuljong fiskbuljong fond kalvfond kycklingfond oxfond örtsalt citronpeppar nejlikor saffran garam masala chilipulver",
   "Konserver och såser": "krossade tomater passerade tomater tomatpuré kokosmjölk kokosgrädde bönor kikärtor kidneybönor svarta bönor vita bönor majs majskorn tonfisk ketchup senap dijonsenap majonnäs soja sojasås japansk soja fisksås ostronsås sweet chili sriracha pesto salsa tacosås sås sylt lingonsylt honung oliver kapris sardeller ättika vinäger balsamvinäger chutney currypasta röd currypasta grön currypasta tahini jordnötssmör buljongkoncentrat",
-  "Chark och pålägg": "bacon pancetta skinka rökt skinka kokt skinka salami chorizo korv falukorv prinskorv grillkorv wienerkorv salsiccia prosciutto serranoskinka parmaskinka kalkonpålägg leverpastej pastej pålägg rostbiff kassler ost riven ost parmesan mozzarella fetaost halloumi cheddar västerbottensost grevé prästost brie chèvre getost burrata pecorino gruyère lagrad ost mild ost hushållsost ädelost gorgonzola manchego emmentaler gouda jarlsberg herrgårdsost",
+  "Chark och pålägg": "bacon pancetta skinka rökt skinka kokt skinka salami chorizo korv falukorv prinskorv grillkorv wienerkorv salsiccia prosciutto serranoskinka parmaskinka kalkonpålägg leverpastej pastej pålägg rostbiff kassler ost riven ost parmesan mozzarella fetaost halloumi cheddar västerbottensost grevé prästost brie chèvre getost burrata pecorino gruyère lagrad ost mild ost hushållsost ädelost gorgonzola manchego emmentaler gouda jarlsberg herrgårdsost mascarpone ricotta keso kvarg cream cheese philadelphia färskost",
   "Kött och fisk": "kött nötkött nötfärs blandfärs färs fläskfärs kycklingfärs lammfärs kyckling kycklingfilé kycklinglår kycklingbröst fläskfilé fläsk fläskkarré fläskkotlett sidfläsk entrecote oxfilé ryggbiff högrev biff lamm lammfiolar kalv lax laxfilé torsk torskfilé sej fisk räkor scampi musslor hummer krabba kräftor sill pulled pork älg vilt anka köttbullar",
   "Bröd": "bröd limpa baguette ciabatta frallor fralla rostbröd formbröd toast hamburgerbröd korvbröd tortilla tortillabröd pitabröd naanbröd knäckebröd tunnbröd wraps bagel focaccia surdegsbröd",
-  "Mejeri och ost": "mjölk mellanmjölk standardmjölk lättmjölk filmjölk yoghurt grekisk yoghurt turkisk yoghurt grädde vispgrädde matlagningsgrädde crème fraiche creme fraiche gräddfil smör margarin bregott mascarpone ricotta keso kvarg cream cheese philadelphia färskost havremjölk havredryck",
+  "Mejeri": "mjölk mellanmjölk standardmjölk lättmjölk filmjölk yoghurt grekisk yoghurt turkisk yoghurt grädde vispgrädde matlagningsgrädde crème fraiche creme fraiche gräddfil smör margarin bregott havremjölk havredryck",
   "Ägg": "ägg äggula äggulor äggvita äggvitor",
   "Bakning": "vetemjöl mjöl dinkelmjöl rågmjöl grahamsmjöl potatismjöl maizena majsstärkelse socker strösocker florsocker farinsocker muscovadosocker pärlsocker vaniljsocker vanilj vaniljstång bakpulver bikarbonat jäst torrjäst kakao choklad mörk choklad blockchoklad kokos kokosflingor russin mandelmassa sirap ljus sirap mörk sirap gelatin strössel kardemummakärnor",
   "Snacks och godis": "chips godis popcorn nötmix dipp kex småkakor lakrits ostbågar chokladkaka",
@@ -310,10 +310,12 @@ const KEYWORDS = Object.entries(DICT).flatMap(([sec, words]) => {
   return list.map(w => [w, sec]);
 });
 const itemKey = name => norm(name).trim().replace(/\//g, " ").replace(/\s+/g, " ").slice(0, 300) || "_";
-const sections = () => state.store?.sections?.length ? state.store.sections : DEFAULT_SECTIONS;
+// Äldre namn som byts ut automatiskt (både i sparad butiksordning och inlärda varor).
+const RENAMED = { "Mejeri och ost": "Mejeri" };
+const sections = () => (state.store?.sections?.length ? state.store.sections : DEFAULT_SECTIONS).map(x => RENAMED[x] || x);
 function sectionOf(name) {
   const secs = sections(), key = itemKey(name);
-  const learned = state.learned[key];
+  const learned = RENAMED[state.learned[key]] || state.learned[key];
   if (learned && (secs.includes(learned) || learned === OTHER)) return learned;
   if (/^frys(t|ta)\b/.test(key) && secs.includes("Frys")) return "Frys";
   // All sorts lök ligger vid frukt och grönt (men inte lökpulver).
