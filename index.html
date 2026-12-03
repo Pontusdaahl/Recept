@@ -79,6 +79,14 @@ textarea.inp{min-height:180px;resize:vertical;line-height:1.5;}
 .ingrow .n{flex:2;min-width:0;}.ingrow .m{flex:1;min-width:0;}
 .ingcols{display:flex;gap:8px;font-size:13px;color:var(--faint);margin:0 34px 4px 4px;}
 .ingcols span:first-child{flex:2;}.ingcols span:last-child{flex:1;}
+.import{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:20px;}
+.import .lbl{font-size:14px;font-weight:500;color:var(--muted);margin:0 0 8px 2px;}
+.import .add{margin-bottom:0;}
+.import .plus{width:auto;padding:0 16px;font-size:15px;font-weight:600;}
+.import textarea.inp{min-height:120px;margin-top:10px;}
+.import .status{font-size:14px;margin:8px 2px 0;color:var(--muted);}
+.import .status.bad{color:#a33;}.import .status.good{color:var(--green);}
+.linkbtn{background:none;border:none;color:var(--accent);font-size:14px;padding:8px 2px 0;}
 .addrow{background:none;border:1px dashed var(--faint);border-radius:12px;color:var(--accent);width:100%;padding:11px;font-size:15px;font-weight:500;}
 .text{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;}
 .primary{width:100%;border:none;border-radius:14px;background:var(--accent);color:#fff;padding:16px;font-size:17px;font-weight:600;margin-top:18px;}
@@ -131,6 +139,22 @@ const CATS = [
   { id: "fancy",  name: "Fancy" },
 ];
 const ings = r => (r.ingredients || []).map(i => typeof i === "string" ? { name: i, amount: "" } : i);
+// Adress till Cloudflare Worker som hämtar recept från länkar (tom = länkimport avstängd).
+const IMPORT_URL = "";
+
+// Delar "2 1/2 dl strösocker" i mängd "2 1/2 dl" och ingrediens "Strösocker".
+const UNITS = "kg|hg|g|mg|l|dl|cl|ml|msk|tsk|krm|st|stk|styck|förp|förpackning(?:ar)?|paket|pkt|burk(?:ar)?|påse|påsar|knippe|knippen|kruka|krukor|klyfta|klyftor|skiva|skivor|nypa|bit(?:ar)?|portion(?:er)?|liter|gram|kilo|cups?|tbsp|tsp|oz|lb";
+const NUM = "(?:\\d+(?:[.,]\\d+)?(?:\\s*\\/\\s*\\d+)?|[½¼¾⅓⅔⅛])";
+const ING_RE = new RegExp(`^((?:ca\\.?\\s*)?${NUM}(?:\\s+(?:\\d\\/\\d|[½¼¾⅓⅔]))?(?:\\s*[-–]\\s*${NUM})?)\\s*(?:(${UNITS})\\.?(?=[\\s,)]|$))?\\s*(.*)$`, "i");
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+function parseIng(line) {
+  line = line.replace(/^[\s•\-*–·▢☐□]+/, "").replace(/\s+/g, " ").trim();
+  if (!line) return null;
+  const m = line.match(ING_RE);
+  if (!m || !m[3]) return { name: cap(line), amount: "" };
+  return { name: cap(m[3].trim()), amount: [m[1].trim(), m[2]].filter(Boolean).join(" ") };
+}
+
 const catName = id => (CATS.find(c => c.id === id) || {}).name || "";
 
 const state = { user: undefined, items: [], recipes: [], loaded: false };
@@ -249,6 +273,34 @@ function ingRow(i = {}, idx) {
     <button type="button" class="x" data-act="delIng" aria-label="Ta bort ingrediens">×</button>
   </div>`;
 }
+function fillIngredients(list) {
+  const box = document.getElementById("ingrows");
+  // Ta bort tomma rader och lägg till de importerade efter eventuella ifyllda.
+  box.querySelectorAll(".ingrow").forEach(r => { if (!r.querySelector(".n").value.trim() && !r.querySelector(".m").value.trim()) r.remove(); });
+  box.insertAdjacentHTML("beforeend", list.map(i => ingRow(i)).join(""));
+  if (!box.children.length) box.insertAdjacentHTML("beforeend", ingRow({}, 0));
+}
+function impStatus(msg, cls = "") { const el = document.getElementById("impStatus"); el.textContent = msg; el.className = "status " + cls; }
+async function importFromUrl(btn) {
+  const url = document.getElementById("impUrl").value.trim();
+  if (!/^https?:\/\//i.test(url)) return impStatus("Klistra in en hel länk som börjar med https://", "bad");
+  btn.disabled = true; impStatus("Hämtar recept…");
+  try {
+    const res = await fetch(IMPORT_URL + "?url=" + encodeURIComponent(url));
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Något gick fel");
+    const f = document.getElementById("recipeForm");
+    if (!f.name.value.trim() && data.name) f.name.value = data.name;
+    const list = data.ingredients.map(parseIng).filter(Boolean);
+    fillIngredients(list);
+    if (!f.instructions.value.trim()) f.instructions.value = [data.servings ? "Portioner: " + data.servings : "", data.instructions].filter(Boolean).join("\n\n");
+    impStatus(`Hämtade ${list.length} ingredienser. Kolla igenom och tryck Spara.`, "good");
+  } catch (err) {
+    impStatus((err.message || "Kunde inte hämta receptet") + ". Prova att klistra in ingredienserna som text i stället.", "bad");
+    document.getElementById("pasteBox").hidden = false;
+  } finally { btn.disabled = false; }
+}
+
 function addIngRow() {
   const box = document.getElementById("ingrows");
   box.insertAdjacentHTML("beforeend", ingRow());
@@ -260,6 +312,18 @@ function viewForm(r, cat) {
   r = r || { name: "", category: cat || "vardag", ingredients: [], instructions: "" };
   return top(editing ? "Ändra recept" : "Nytt recept", editing ? "r/" + r.id : "recept/" + r.category) + `
     <form id="recipeForm" data-id="${editing ? r.id : ""}">
+      ${editing ? "" : `<div class="import">
+        ${IMPORT_URL ? `<div class="lbl">Hämta från länk</div>
+        <div class="add"><input class="inp" id="impUrl" type="url" inputmode="url" placeholder="Klistra in länk, t.ex. från ICA" autocomplete="off">
+          <button type="button" class="plus" data-act="fetchUrl">Hämta</button></div>
+        <button type="button" class="linkbtn" data-act="togglePaste">…eller klistra in ingredienser som text</button>`
+        : `<div class="lbl">Klistra in ingredienser som text</div>`}
+        <div id="pasteBox" ${IMPORT_URL ? "hidden" : ""}>
+          <textarea class="inp" id="impText" placeholder="Kopiera ingredienslistan från receptsidan och klistra in här. En ingrediens per rad."></textarea>
+          <div class="add" style="margin-top:8px"><button type="button" class="plus" style="flex:1;padding:12px" data-act="parseText">Lägg in ingredienser</button></div>
+        </div>
+        <div class="status" id="impStatus"></div>
+      </div>`}
       <div class="field"><label>Namn</label><input class="inp" name="name" value="${esc(r.name)}" placeholder="t.ex. Pasta carbonara" required></div>
       <div class="field"><label>Kategori</label><div class="seg">${CATS.map(c =>
         `<button type="button" data-cat="${c.id}" class="${c.id === r.category ? "on" : ""}">${c.name}</button>`).join("")}</div>
@@ -368,6 +432,15 @@ $app.addEventListener("click", async e => {
     go("recept/" + r.category); return deleteDoc(doc(db, "recipes", r.id));
   }
   if (d.act === "addIng") return addIngRow();
+  if (d.act === "fetchUrl") return importFromUrl(t);
+  if (d.act === "togglePaste") { const b = document.getElementById("pasteBox"); b.hidden = !b.hidden; if (!b.hidden) document.getElementById("impText").focus(); return; }
+  if (d.act === "parseText") {
+    const ta = document.getElementById("impText");
+    const list = ta.value.split("\n").map(parseIng).filter(Boolean);
+    if (!list.length) return impStatus("Klistra in några rader först.", "bad");
+    fillIngredients(list); ta.value = "";
+    return impStatus(`La in ${list.length} ingredienser. Kolla igenom och tryck Spara.`, "good");
+  }
   if (d.act === "delIng") { const rows = document.querySelectorAll(".ingrow");
     if (rows.length > 1) t.closest(".ingrow").remove(); else rows[0].querySelectorAll("input").forEach(i => i.value = ""); return; }
   if (d.act === "clearDone") {
