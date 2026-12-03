@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Bara inloggade får läsa och skriva. Nya konton kan inte skapas från appen,
+    // så i praktiken släpps bara ert gemensamma konto in.
+    match /{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}

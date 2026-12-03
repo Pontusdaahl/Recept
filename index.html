@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recept</title>
+<meta name="theme-color" content="#f6f1e7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Recept">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f6f1e7;--card:#fffdf8;--ink:#2b2620;--muted:#857b6d;--faint:#b5ab9b;
+  --line:#e6dccb;--accent:#b5562f;--accent2:#9a4524;--green:#4f7a4a;
+  --serif:'Fraunces',Georgia,serif;--sans:'Inter',system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;background:var(--bg);}
+body{color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.4;-webkit-font-smoothing:antialiased;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);}
+input,button,textarea,select{font:inherit;color:inherit;}
+button{cursor:pointer;}
+.wrap{max-width:560px;margin:0 auto;padding:16px 16px 40px;min-height:100vh;}
+
+/* Topp */
+.top{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:14px;}
+.back{background:none;border:none;font-size:28px;line-height:1;padding:4px 10px 4px 0;color:var(--accent);}
+.top h1{font-family:var(--serif);font-weight:600;font-size:26px;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;}
+.top .act{background:none;border:none;color:var(--accent);font-weight:500;font-size:16px;padding:8px 0 8px 8px;}
+
+/* Startsida */
+.home{display:flex;flex-direction:column;justify-content:center;min-height:calc(100vh - 80px);gap:16px;}
+.home h1{font-family:var(--serif);font-weight:600;font-size:40px;text-align:center;margin:0 0 20px;}
+.big{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:34px 20px;
+  font-family:var(--serif);font-size:28px;font-weight:500;text-align:center;box-shadow:0 2px 0 var(--line);}
+.big small{display:block;font-family:var(--sans);font-size:14px;color:var(--muted);margin-top:4px;font-weight:400;}
+.big:active{transform:translateY(1px);box-shadow:none;}
+.logout{background:none;border:none;color:var(--muted);font-size:14px;margin-top:24px;align-self:center;}
+
+/* Listor */
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;}
+.row{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);width:100%;
+  background:none;border-left:0;border-right:0;border-top:0;text-align:left;}
+.row:last-child{border-bottom:none;}
+.row .name{flex:1;min-width:0;}
+.row .sub{font-size:13px;color:var(--muted);}
+.row .chev{color:var(--faint);font-size:20px;}
+.cat{font-family:var(--serif);font-size:22px;padding:20px 18px;}
+.empty{padding:28px 16px;text-align:center;color:var(--muted);font-size:15px;}
+
+/* Handlelista */
+.add{display:flex;gap:8px;margin-bottom:14px;}
+.inp{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:17px;}
+.inp:focus{outline:none;border-color:var(--accent);}
+textarea.inp{min-height:180px;resize:vertical;line-height:1.5;}
+.plus{flex-shrink:0;width:52px;border:none;border-radius:12px;background:var(--accent);color:#fff;font-size:26px;}
+.check{flex-shrink:0;width:28px;height:28px;border-radius:50%;border:2px solid var(--faint);display:grid;place-items:center;
+  color:#fff;font-size:16px;font-weight:600;}
+.item{cursor:pointer;user-select:none;}
+.item.done .check{background:var(--green);border-color:var(--green);}
+.item.done .name{color:var(--faint);text-decoration:line-through;}
+.x{background:none;border:none;color:var(--faint);font-size:22px;padding:0 2px;line-height:1;}
+.section{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:22px 4px 8px;
+  display:flex;justify-content:space-between;align-items:center;}
+.section button{background:none;border:none;color:var(--accent);font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;}
+
+/* Recept */
+.ing{padding:12px 16px;}
+.text{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;}
+.primary{width:100%;border:none;border-radius:14px;background:var(--accent);color:#fff;padding:16px;font-size:17px;font-weight:600;margin-top:18px;}
+.primary:active{background:var(--accent2);}
+.primary.ok{background:var(--green);}
+.secondary{width:100%;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px;font-size:16px;margin-top:10px;}
+.danger{color:#a33;}
+.field{margin-bottom:16px;}
+.field label{display:block;font-size:14px;font-weight:500;color:var(--muted);margin:0 0 6px 4px;}
+.field .hint{font-size:13px;color:var(--faint);margin:6px 0 0 4px;}
+.seg{display:flex;gap:8px;}
+.seg button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px 4px;font-size:15px;}
+.seg button.on{background:var(--ink);border-color:var(--ink);color:var(--bg);}
+
+/* Inloggning */
+.login{display:flex;flex-direction:column;justify-content:center;min-height:calc(100vh - 80px);gap:12px;}
+.login h1{font-family:var(--serif);font-weight:600;font-size:40px;text-align:center;margin:0 0 16px;}
+.err{color:#a33;font-size:14px;text-align:center;min-height:20px;}
+.loading{text-align:center;color:var(--muted);padding-top:40vh;}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);
+  padding:10px 18px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;}
+.toast.show{opacity:1;}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="loading">Laddar…</div></div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
+  onSnapshot, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const fb = initializeApp(firebaseConfig);
+const auth = getAuth(fb);
+// Lokal cache gör att listan fungerar även med dålig täckning i affären.
+const db = initializeFirestore(fb, { localCache: persistentLocalCache() });
+
+const CATS = [
+  { id: "nyttig", name: "Nyttig mat" },
+  { id: "vardag", name: "Vardagsmat" },
+  { id: "fancy",  name: "Fancy" },
+];
+const catName = id => (CATS.find(c => c.id === id) || {}).name || "";
+
+const state = { user: undefined, items: [], recipes: [], loaded: false };
+let unsubs = [];
+const $app = document.getElementById("app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const byTime = (a, b) => (a.createdAt?.seconds ?? 9e12) - (b.createdAt?.seconds ?? 9e12);
+
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+/* ---------- Data ---------- */
+onAuthStateChanged(auth, user => {
+  state.user = user;
+  unsubs.forEach(u => u()); unsubs = [];
+  if (user) {
+    unsubs.push(onSnapshot(collection(db, "items"), s => {
+      state.items = s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byTime); state.loaded = true; render();
+    }));
+    unsubs.push(onSnapshot(collection(db, "recipes"), s => {
+      state.recipes = s.docs.map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => a.name.localeCompare(b.name, "sv")); render();
+    }));
+  }
+  render();
+});
+
+const addItem = (name, recipe = null) => addDoc(collection(db, "items"), { name, checked: false, recipe, createdAt: serverTimestamp() });
+
+/* ---------- Navigering (hash) ---------- */
+const route = () => location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+const go = path => { location.hash = "/" + path; };
+window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
+
+const top = (title, back, action = "") =>
+  `<div class="top"><button class="back" data-go="${back}" aria-label="Tillbaka">‹</button><h1>${esc(title)}</h1>${action}</div>`;
+
+/* ---------- Vyer ---------- */
+function viewLogin() {
+  return `<form class="login" id="login">
+    <h1>Recept</h1>
+    <input class="inp" type="email" name="email" placeholder="E-post" autocomplete="username" required>
+    <input class="inp" type="password" name="pw" placeholder="Lösenord" autocomplete="current-password" required>
+    <button class="primary" type="submit">Logga in</button>
+    <div class="err" id="err"></div>
+  </form>`;
+}
+
+function viewHome() {
+  const left = state.items.filter(i => !i.checked).length;
+  return `<div class="home">
+    <h1>Recept</h1>
+    <button class="big" data-go="lista">Handlelista<small>${left ? left + " kvar att handla" : "Tom just nu"}</small></button>
+    <button class="big" data-go="recept">Recept<small>${state.recipes.length} sparade</small></button>
+    <button class="logout" data-act="logout">Logga ut</button>
+  </div>`;
+}
+
+function itemRow(i) {
+  return `<div class="row item ${i.checked ? "done" : ""}" data-toggle="${i.id}">
+    <span class="check">${i.checked ? "✓" : ""}</span>
+    <span class="name">${esc(i.name)}${i.recipe ? `<div class="sub">${esc(i.recipe)}</div>` : ""}</span>
+    <button class="x" data-del-item="${i.id}" aria-label="Ta bort">×</button>
+  </div>`;
+}
+
+function viewList() {
+  const todo = state.items.filter(i => !i.checked), done = state.items.filter(i => i.checked);
+  return top("Handlelista", "") + `
+    <form class="add" id="addItem">
+      <input class="inp" name="name" placeholder="Lägg till vara…" autocomplete="off" enterkeyhint="done">
+      <button class="plus" aria-label="Lägg till">+</button>
+    </form>
+    ${!state.loaded ? `<div class="empty">Laddar…</div>` :
+      todo.length ? `<div class="list">${todo.map(itemRow).join("")}</div>`
+                  : `<div class="list"><div class="empty">${done.length ? "Allt är avbockat 🎉" : "Listan är tom"}</div></div>`}
+    ${done.length ? `<div class="section">Avbockat (${done.length})<button data-act="clearDone">Rensa</button></div>
+      <div class="list">${done.map(itemRow).join("")}</div>` : ""}`;
+}
+
+function viewCats() {
+  return top("Recept", "") + `<div class="list">${CATS.map(c => {
+    const n = state.recipes.filter(r => r.category === c.id).length;
+    return `<button class="row cat" data-go="recept/${c.id}"><span class="name">${c.name}<div class="sub">${n} recept</div></span><span class="chev">›</span></button>`;
+  }).join("")}</div>`;
+}
+
+function viewCat(cat) {
+  const rs = state.recipes.filter(r => r.category === cat);
+  return top(catName(cat), "recept", `<button class="act" data-go="nytt/${cat}">+ Nytt</button>`) +
+    `<div class="list">${rs.length ? rs.map(r =>
+      `<button class="row" data-go="r/${r.id}"><span class="name">${esc(r.name)}<div class="sub">${(r.ingredients || []).length} ingredienser</div></span><span class="chev">›</span></button>`
+    ).join("") : `<div class="empty">Inga recept här än.<br>Tryck på ”+ Nytt” för att lägga till.</div>`}</div>`;
+}
+
+function viewRecipe(id) {
+  const r = state.recipes.find(x => x.id === id);
+  if (!r) return top("Recept", "recept") + `<div class="empty">Receptet finns inte.</div>`;
+  return top(r.name, "recept/" + r.category, `<button class="act" data-go="andra/${r.id}">Ändra</button>`) + `
+    <div class="section">Ingredienser</div>
+    <div class="list">${(r.ingredients || []).map(i => `<div class="row ing">${esc(i)}</div>`).join("") || `<div class="empty">Inga ingredienser</div>`}</div>
+    <button class="primary" data-add-recipe="${r.id}">Lägg till i handlelistan</button>
+    ${r.instructions ? `<div class="section">Gör så här</div><div class="text">${esc(r.instructions)}</div>` : ""}`;
+}
+
+function viewForm(r, cat) {
+  const editing = !!r;
+  r = r || { name: "", category: cat || "vardag", ingredients: [], instructions: "" };
+  return top(editing ? "Ändra recept" : "Nytt recept", editing ? "r/" + r.id : "recept/" + r.category) + `
+    <form id="recipeForm" data-id="${editing ? r.id : ""}">
+      <div class="field"><label>Namn</label><input class="inp" name="name" value="${esc(r.name)}" placeholder="t.ex. Pasta carbonara" required></div>
+      <div class="field"><label>Kategori</label><div class="seg">${CATS.map(c =>
+        `<button type="button" data-cat="${c.id}" class="${c.id === r.category ? "on" : ""}">${c.name}</button>`).join("")}</div>
+        <input type="hidden" name="category" value="${r.category}"></div>
+      <div class="field"><label>Ingredienser</label>
+        <textarea class="inp" name="ingredients" placeholder="400 g spaghetti&#10;150 g pancetta&#10;3 ägg&#10;Parmesan">${esc((r.ingredients || []).join("\n"))}</textarea>
+        <div class="hint">En ingrediens per rad.</div></div>
+      <div class="field"><label>Gör så här (valfritt)</label>
+        <textarea class="inp" name="instructions" style="min-height:120px">${esc(r.instructions || "")}</textarea></div>
+      <button class="primary" type="submit">Spara</button>
+      ${editing ? `<button class="secondary danger" type="button" data-del-recipe="${r.id}">Ta bort recept</button>` : ""}
+    </form>`;
+}
+
+function render() {
+  if (state.user === undefined) return;
+  if (!state.user) { $app.innerHTML = viewLogin(); return; }
+  // Rita inte om formulär medan man skriver (data kan uppdateras från den andra telefonen).
+  if (document.getElementById("recipeForm") && document.activeElement?.closest?.("#recipeForm") && render.lastHash === location.hash) return;
+  render.lastHash = location.hash;
+  const [p, a] = route();
+  let html;
+  if (p === "lista") html = viewList();
+  else if (p === "recept" && a) html = viewCat(a);
+  else if (p === "recept") html = viewCats();
+  else if (p === "r") html = viewRecipe(a);
+  else if (p === "nytt") html = viewForm(null, a);
+  else if (p === "andra") html = viewForm(state.recipes.find(x => x.id === a));
+  else html = viewHome();
+  // Behåll texten i "Lägg till vara" om listan uppdateras medan man skriver.
+  const draft = document.querySelector("#addItem input");
+  const keep = draft && document.activeElement === draft ? draft.value : null;
+  $app.innerHTML = html;
+  if (keep !== null) { const i = document.querySelector("#addItem input"); if (i) { i.value = keep; i.focus(); } }
+}
+
+/* ---------- Händelser ---------- */
+$app.addEventListener("click", async e => {
+  const t = e.target.closest("button, [data-toggle]");
+  if (!t) return;
+  const d = t.dataset;
+  if (d.go !== undefined) return go(d.go);
+  if (d.delItem) { e.stopPropagation(); return deleteDoc(doc(db, "items", d.delItem)); }
+  if (d.toggle) { const i = state.items.find(x => x.id === d.toggle); return updateDoc(doc(db, "items", i.id), { checked: !i.checked }); }
+  if (d.cat) {
+    t.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === t));
+    t.closest("form").category.value = d.cat; return;
+  }
+  if (d.addRecipe) {
+    const r = state.recipes.find(x => x.id === d.addRecipe);
+    const batch = writeBatch(db);
+    (r.ingredients || []).forEach(name => batch.set(doc(collection(db, "items")),
+      { name, checked: false, recipe: r.name, createdAt: serverTimestamp() }));
+    batch.commit();
+    t.textContent = "Tillagt ✓"; t.classList.add("ok");
+    setTimeout(() => { t.textContent = "Lägg till i handlelistan"; t.classList.remove("ok"); }, 1800);
+    return;
+  }
+  if (d.delRecipe) {
+    if (!confirm("Ta bort receptet?")) return;
+    const r = state.recipes.find(x => x.id === d.delRecipe);
+    go("recept/" + r.category); return deleteDoc(doc(db, "recipes", r.id));
+  }
+  if (d.act === "clearDone") {
+    const batch = writeBatch(db);
+    state.items.filter(i => i.checked).forEach(i => batch.delete(doc(db, "items", i.id)));
+    return batch.commit();
+  }
+  if (d.act === "logout") { if (confirm("Logga ut?")) signOut(auth); }
+});
+
+$app.addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.id === "login") {
+    const err = document.getElementById("err"); err.textContent = "";
+    try { await signInWithEmailAndPassword(auth, f.email.value.trim(), f.pw.value); }
+    catch { err.textContent = "Fel e-post eller lösenord."; }
+  }
+  if (f.id === "addItem") {
+    const name = f.name.value.trim(); if (!name) return;
+    f.name.value = ""; f.name.focus(); addItem(name);
+  }
+  if (f.id === "recipeForm") {
+    const data = {
+      name: f.name.value.trim(),
+      category: f.category.value,
+      ingredients: f.ingredients.value.split("\n").map(s => s.trim()).filter(Boolean),
+      instructions: f.instructions.value.trim(),
+    };
+    if (!data.name) return;
+    document.activeElement?.blur();
+    if (f.dataset.id) { updateDoc(doc(db, "recipes", f.dataset.id), data); go("r/" + f.dataset.id); }
+    else { const ref = doc(collection(db, "recipes")); setDoc(ref, { ...data, createdAt: serverTimestamp() }); go("r/" + ref.id); }
+    toast("Sparat");
+  }
+});
+</script>
+</body>
+</html>
