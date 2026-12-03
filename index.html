@@ -92,6 +92,12 @@ textarea.inp{min-height:180px;resize:vertical;line-height:1.5;}
 .seg{display:flex;gap:8px;}
 .seg button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px 4px;font-size:15px;}
 .seg button.on{background:var(--ink);border-color:var(--ink);color:var(--bg);}
+.result{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:34px 20px;text-align:center;margin-top:18px;min-height:150px;
+  display:flex;flex-direction:column;justify-content:center;gap:6px;}
+.result .rname{font-family:var(--serif);font-size:30px;font-weight:600;line-height:1.15;}
+.result .rcat{font-size:14px;color:var(--muted);}
+.result.spinning .rname{color:var(--muted);}
+.result .open{background:none;border:none;color:var(--accent);font-weight:600;font-size:16px;margin-top:10px;}
 
 /* Inloggning */
 .login{display:flex;flex-direction:column;justify-content:center;min-height:calc(100vh - 80px);gap:12px;}
@@ -168,7 +174,7 @@ const top = (title, back, action = "") =>
 /* ---------- Vyer ---------- */
 function viewLogin() {
   return `<form class="login" id="login">
-    <h1>Recept</h1>
+    <h1>Mat</h1>
     <input class="inp" type="email" name="email" placeholder="E-post" autocomplete="username" required>
     <input class="inp" type="password" name="pw" placeholder="Lösenord" autocomplete="current-password" required>
     <button class="primary" type="submit">Logga in</button>
@@ -179,9 +185,10 @@ function viewLogin() {
 function viewHome() {
   const left = state.items.filter(i => !i.checked).length;
   return `<div class="home">
-    <h1>Recept</h1>
+    <h1>Mat</h1>
     <button class="big" data-go="lista">Handlelista<small>${left ? left + " kvar att handla" : "Tom just nu"}</small></button>
     <button class="big" data-go="recept">Recept<small>${state.recipes.length} sparade</small></button>
+    <button class="big" data-go="roulette">Roulette<small>Låt slumpen välja middag</small></button>
     <button class="logout" data-act="logout">Logga ut</button>
   </div>`;
 }
@@ -268,6 +275,41 @@ function viewForm(r, cat) {
     </form>`;
 }
 
+const rl = { cats: null, pick: null, spinning: false };
+try { rl.cats = JSON.parse(localStorage.getItem("roulette-cats")); } catch {}
+if (!Array.isArray(rl.cats)) rl.cats = CATS.map(c => c.id);
+
+function viewRoulette() {
+  const pool = state.recipes.filter(r => rl.cats.includes(r.category));
+  const p = rl.pick && state.recipes.find(r => r.id === rl.pick);
+  return top("Roulette", "") + `
+    <div class="field"><label>Kategorier som ingår</label><div class="seg">${CATS.map(c =>
+      `<button type="button" data-rcat="${c.id}" class="${rl.cats.includes(c.id) ? "on" : ""}">${c.name}</button>`).join("")}</div></div>
+    <div class="result" id="result">${p ? `<div class="rname">${esc(p.name)}</div><div class="rcat">${catName(p.category)}</div>
+      <button class="open" data-go="r/${p.id}">Visa recept ›</button>`
+      : `<div class="rcat">${pool.length ? pool.length + " recept i potten" : "Inga recept i valda kategorier"}</div>`}</div>
+    <button class="primary" data-act="spin" ${pool.length ? "" : "disabled style=opacity:.5"}>${p ? "Snurra igen" : "Snurra"}</button>`;
+}
+
+function spin(btn) {
+  const pool = state.recipes.filter(r => rl.cats.includes(r.category));
+  if (!pool.length || rl.spinning) return;
+  rl.spinning = true; btn.disabled = true;
+  const box = document.getElementById("result");
+  box.className = "result spinning";
+  // Välj slutresultat (helst inte samma som förra gången) och visa några namn på vägen.
+  let pick = pool[Math.floor(Math.random() * pool.length)];
+  if (pool.length > 1) while (pick.id === rl.pick) pick = pool[Math.floor(Math.random() * pool.length)];
+  let n = 0; const steps = 16;
+  const tick = () => {
+    const r = n < steps ? pool[Math.floor(Math.random() * pool.length)] : pick;
+    box.innerHTML = `<div class="rname">${esc(r.name)}</div><div class="rcat">${catName(r.category)}</div>`;
+    if (n++ < steps) return setTimeout(tick, 30 + n * n * 0.8);
+    rl.pick = pick.id; rl.spinning = false; render();
+  };
+  tick();
+}
+
 function render() {
   if (state.user === undefined) return;
   if (!state.user) { $app.innerHTML = viewLogin(); return; }
@@ -276,7 +318,9 @@ function render() {
   render.lastHash = location.hash;
   const [p, a] = route();
   let html;
+  if (rl.spinning) return;
   if (p === "lista") html = viewList();
+  else if (p === "roulette") html = viewRoulette();
   else if (p === "recept" && a) html = viewCat(a);
   else if (p === "recept") html = viewCats();
   else if (p === "r") html = viewRecipe(a);
@@ -298,6 +342,12 @@ $app.addEventListener("click", async e => {
   if (d.go !== undefined) return go(d.go);
   if (d.delItem) { e.stopPropagation(); return deleteDoc(doc(db, "items", d.delItem)); }
   if (d.toggle) { const i = state.items.find(x => x.id === d.toggle); return updateDoc(doc(db, "items", i.id), { checked: !i.checked }); }
+  if (d.rcat) {
+    rl.cats = rl.cats.includes(d.rcat) ? rl.cats.filter(c => c !== d.rcat) : [...rl.cats, d.rcat];
+    try { localStorage.setItem("roulette-cats", JSON.stringify(rl.cats)); } catch {}
+    rl.pick = null; return render();
+  }
+  if (d.act === "spin") return spin(t);
   if (d.cat) {
     t.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === t));
     t.closest("form").category.value = d.cat; return;
