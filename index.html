@@ -73,6 +73,13 @@ textarea.inp{min-height:180px;resize:vertical;line-height:1.5;}
 
 /* Recept */
 .ing{padding:12px 16px;}
+.amt{color:var(--muted);font-size:15px;white-space:nowrap;}
+.ingrow{display:flex;gap:8px;align-items:center;margin-bottom:8px;}
+.ingrow .inp{padding:11px 12px;}
+.ingrow .n{flex:2;min-width:0;}.ingrow .m{flex:1;min-width:0;}
+.ingcols{display:flex;gap:8px;font-size:13px;color:var(--faint);margin:0 34px 4px 4px;}
+.ingcols span:first-child{flex:2;}.ingcols span:last-child{flex:1;}
+.addrow{background:none;border:1px dashed var(--faint);border-radius:12px;color:var(--accent);width:100%;padding:11px;font-size:15px;font-weight:500;}
 .text{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;}
 .primary{width:100%;border:none;border-radius:14px;background:var(--accent);color:#fff;padding:16px;font-size:17px;font-weight:600;margin-top:18px;}
 .primary:active{background:var(--accent2);}
@@ -117,6 +124,7 @@ const CATS = [
   { id: "vardag", name: "Vardagsmat" },
   { id: "fancy",  name: "Fancy" },
 ];
+const ings = r => (r.ingredients || []).map(i => typeof i === "string" ? { name: i, amount: "" } : i);
 const catName = id => (CATS.find(c => c.id === id) || {}).name || "";
 
 const state = { user: undefined, items: [], recipes: [], loaded: false };
@@ -182,6 +190,7 @@ function itemRow(i) {
   return `<div class="row item ${i.checked ? "done" : ""}" data-toggle="${i.id}">
     <span class="check">${i.checked ? "✓" : ""}</span>
     <span class="name">${esc(i.name)}${i.recipe ? `<div class="sub">${esc(i.recipe)}</div>` : ""}</span>
+    ${i.amount ? `<span class="amt">${esc(i.amount)}</span>` : ""}
     <button class="x" data-del-item="${i.id}" aria-label="Ta bort">×</button>
   </div>`;
 }
@@ -220,9 +229,23 @@ function viewRecipe(id) {
   if (!r) return top("Recept", "recept") + `<div class="empty">Receptet finns inte.</div>`;
   return top(r.name, "recept/" + r.category, `<button class="act" data-go="andra/${r.id}">Ändra</button>`) + `
     <div class="section">Ingredienser</div>
-    <div class="list">${(r.ingredients || []).map(i => `<div class="row ing">${esc(i)}</div>`).join("") || `<div class="empty">Inga ingredienser</div>`}</div>
+    <div class="list">${ings(r).map(i => `<div class="row ing"><span class="name">${esc(i.name)}</span><span class="amt">${esc(i.amount)}</span></div>`).join("") || `<div class="empty">Inga ingredienser</div>`}</div>
     <button class="primary" data-add-recipe="${r.id}">Lägg till i handlelistan</button>
     ${r.instructions ? `<div class="section">Gör så här</div><div class="text">${esc(r.instructions)}</div>` : ""}`;
+}
+
+function ingRow(i = {}, idx) {
+  const ex = idx === 0;
+  return `<div class="ingrow">
+    <input class="inp n" placeholder="${ex ? "t.ex. Pasta" : ""}" value="${esc(i.name)}" autocomplete="off" enterkeyhint="next">
+    <input class="inp m" placeholder="${ex ? "400 g" : ""}" value="${esc(i.amount)}" autocomplete="off" enterkeyhint="next">
+    <button type="button" class="x" data-act="delIng" aria-label="Ta bort ingrediens">×</button>
+  </div>`;
+}
+function addIngRow() {
+  const box = document.getElementById("ingrows");
+  box.insertAdjacentHTML("beforeend", ingRow());
+  box.lastElementChild.querySelector(".n").focus();
 }
 
 function viewForm(r, cat) {
@@ -235,8 +258,9 @@ function viewForm(r, cat) {
         `<button type="button" data-cat="${c.id}" class="${c.id === r.category ? "on" : ""}">${c.name}</button>`).join("")}</div>
         <input type="hidden" name="category" value="${r.category}"></div>
       <div class="field"><label>Ingredienser</label>
-        <textarea class="inp" name="ingredients" placeholder="400 g spaghetti&#10;150 g pancetta&#10;3 ägg&#10;Parmesan">${esc((r.ingredients || []).join("\n"))}</textarea>
-        <div class="hint">En ingrediens per rad.</div></div>
+        <div class="ingcols"><span>Ingrediens</span><span>Mängd</span></div>
+        <div id="ingrows">${(editing && ings(r).length ? ings(r) : [{}, {}, {}]).map(ingRow).join("")}</div>
+        <button type="button" class="addrow" data-act="addIng">+ Lägg till ingrediens</button></div>
       <div class="field"><label>Gör så här (valfritt)</label>
         <textarea class="inp" name="instructions" style="min-height:120px">${esc(r.instructions || "")}</textarea></div>
       <button class="primary" type="submit">Spara</button>
@@ -281,8 +305,8 @@ $app.addEventListener("click", async e => {
   if (d.addRecipe) {
     const r = state.recipes.find(x => x.id === d.addRecipe);
     const batch = writeBatch(db);
-    (r.ingredients || []).forEach(name => batch.set(doc(collection(db, "items")),
-      { name, checked: false, recipe: r.name, createdAt: serverTimestamp() }));
+    ings(r).forEach(i => batch.set(doc(collection(db, "items")),
+      { name: i.name, amount: i.amount || "", checked: false, recipe: r.name, createdAt: serverTimestamp() }));
     batch.commit();
     t.textContent = "Tillagt ✓"; t.classList.add("ok");
     setTimeout(() => { t.textContent = "Lägg till i handlelistan"; t.classList.remove("ok"); }, 1800);
@@ -293,12 +317,24 @@ $app.addEventListener("click", async e => {
     const r = state.recipes.find(x => x.id === d.delRecipe);
     go("recept/" + r.category); return deleteDoc(doc(db, "recipes", r.id));
   }
+  if (d.act === "addIng") return addIngRow();
+  if (d.act === "delIng") { const rows = document.querySelectorAll(".ingrow");
+    if (rows.length > 1) t.closest(".ingrow").remove(); else rows[0].querySelectorAll("input").forEach(i => i.value = ""); return; }
   if (d.act === "clearDone") {
     const batch = writeBatch(db);
     state.items.filter(i => i.checked).forEach(i => batch.delete(doc(db, "items", i.id)));
     return batch.commit();
   }
   if (d.act === "logout") { if (confirm("Logga ut?")) signOut(auth); }
+});
+
+$app.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || !e.target.closest(".ingrow")) return;
+  e.preventDefault();
+  const row = e.target.closest(".ingrow");
+  if (e.target.classList.contains("n")) return row.querySelector(".m").focus();
+  const next = row.nextElementSibling;
+  next ? next.querySelector(".n").focus() : addIngRow();
 });
 
 $app.addEventListener("submit", async e => {
@@ -317,7 +353,8 @@ $app.addEventListener("submit", async e => {
     const data = {
       name: f.name.value.trim(),
       category: f.category.value,
-      ingredients: f.ingredients.value.split("\n").map(s => s.trim()).filter(Boolean),
+      ingredients: [...f.querySelectorAll(".ingrow")].map(row => ({
+        name: row.querySelector(".n").value.trim(), amount: row.querySelector(".m").value.trim() })).filter(i => i.name),
       instructions: f.instructions.value.trim(),
     };
     if (!data.name) return;
