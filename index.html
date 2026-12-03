@@ -69,6 +69,7 @@ textarea.inp{min-height:180px;resize:vertical;line-height:1.5;}
 .x{background:none;border:none;color:var(--faint);font-size:22px;padding:0 2px;line-height:1;}
 .section{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:22px 4px 8px;
   display:flex;justify-content:space-between;align-items:center;}
+.section .serv{font-weight:500;text-transform:none;letter-spacing:0;color:var(--muted);}
 .section button{background:none;border:none;color:var(--accent);font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;}
 
 /* Recept */
@@ -259,7 +260,7 @@ function viewRecipe(id) {
   const r = state.recipes.find(x => x.id === id);
   if (!r) return top("Recept", "recept") + `<div class="empty">Receptet finns inte.</div>`;
   return top(r.name, "recept/" + r.category, `<button class="act" data-go="andra/${r.id}">Ändra</button>`) + `
-    <div class="section">Ingredienser</div>
+    <div class="section">Ingredienser${r.servings ? `<span class="serv">${esc(/^\d+$/.test(r.servings) ? r.servings + " portioner" : r.servings)}</span>` : ""}</div>
     <div class="list">${ings(r).map(i => `<div class="row ing"><span class="name">${esc(i.name)}</span><span class="amt">${esc(i.amount)}</span></div>`).join("") || `<div class="empty">Inga ingredienser</div>`}</div>
     <button class="primary" data-add-recipe="${r.id}">Lägg till i handlelistan</button>
     ${r.instructions ? `<div class="section">Gör så här</div><div class="text">${esc(r.instructions)}</div>` : ""}`;
@@ -293,7 +294,8 @@ async function importFromUrl(btn) {
     if (!f.name.value.trim() && data.name) f.name.value = data.name;
     const list = data.ingredients.map(parseIng).filter(Boolean);
     fillIngredients(list);
-    if (!f.instructions.value.trim()) f.instructions.value = [data.servings ? "Portioner: " + data.servings : "", data.instructions].filter(Boolean).join("\n\n");
+    if (!f.servings.value.trim() && data.servings) f.servings.value = String(data.servings).replace(/\s*portioner$/i, "");
+    if (!f.instructions.value.trim()) f.instructions.value = data.instructions || "";
     impStatus(`Hämtade ${list.length} ingredienser. Kolla igenom och tryck Spara.`, "good");
   } catch (err) {
     impStatus((err.message || "Kunde inte hämta receptet") + ". Prova att klistra in ingredienserna som text i stället.", "bad");
@@ -309,7 +311,7 @@ function addIngRow() {
 
 function viewForm(r, cat) {
   const editing = !!r;
-  r = r || { name: "", category: cat || "vardag", ingredients: [], instructions: "" };
+  r = r || { name: "", category: cat || "vardag", ingredients: [], servings: "", instructions: "" };
   return top(editing ? "Ändra recept" : "Nytt recept", editing ? "r/" + r.id : "recept/" + r.category) + `
     <form id="recipeForm" data-id="${editing ? r.id : ""}">
       ${editing ? "" : `<div class="import">
@@ -325,6 +327,7 @@ function viewForm(r, cat) {
         <div class="status" id="impStatus"></div>
       </div>`}
       <div class="field"><label>Namn</label><input class="inp" name="name" value="${esc(r.name)}" placeholder="t.ex. Pasta carbonara" required></div>
+      <div class="field"><label>Antal portioner</label><input class="inp" name="servings" value="${esc(r.servings || "")}" placeholder="t.ex. 4" inputmode="text" autocomplete="off" style="max-width:160px"></div>
       <div class="field"><label>Kategori</label><div class="seg">${CATS.map(c =>
         `<button type="button" data-cat="${c.id}" class="${c.id === r.category ? "on" : ""}">${c.name}</button>`).join("")}</div>
         <input type="hidden" name="category" value="${r.category}"></div>
@@ -478,6 +481,7 @@ $app.addEventListener("submit", async e => {
       category: f.category.value,
       ingredients: [...f.querySelectorAll(".ingrow")].map(row => ({
         name: row.querySelector(".n").value.trim(), amount: row.querySelector(".m").value.trim() })).filter(i => i.name),
+      servings: f.servings.value.trim(),
       instructions: f.instructions.value.trim(),
     };
     if (!data.name) return;
