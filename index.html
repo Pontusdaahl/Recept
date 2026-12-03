@@ -69,6 +69,10 @@ textarea.inp{min-height:180px;resize:vertical;line-height:1.5;}
 .x{background:none;border:none;color:var(--faint);font-size:22px;padding:0 2px;line-height:1;}
 .section{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:22px 4px 8px;
   display:flex;justify-content:space-between;align-items:center;}
+.stepper{display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink);font-size:15px;}
+.section .stepper button{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--accent);font-size:20px;line-height:1;padding:0;}
+.stepper .cnt{min-width:86px;text-align:center;}
+.amt.scaled{color:var(--accent);font-weight:500;}
 .section .serv{font-weight:500;text-transform:none;letter-spacing:0;color:var(--muted);}
 .section button{background:none;border:none;color:var(--accent);font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;}
 
@@ -256,12 +260,48 @@ function viewCat(cat) {
     ).join("") : `<div class="empty">Inga recept här än.<br>Tryck på ”+ Nytt” för att lägga till.</div>`}</div>`;
 }
 
+/* ---------- Portioner ---------- */
+const FRAC = { "½": .5, "¼": .25, "¾": .75, "⅓": 1/3, "⅔": 2/3, "⅛": .125 };
+const toNum = t => {
+  t = t.replace(",", ".").trim();
+  if (FRAC[t]) return FRAC[t];
+  let m = t.match(/^(\d+)\s+(\d+)\/(\d+)$/); if (m) return +m[1] + m[2] / m[3];
+  m = t.match(/^(\d+)\s*([½¼¾⅓⅔⅛])$/); if (m) return +m[1] + FRAC[m[2]];
+  m = t.match(/^(\d+)\/(\d+)$/); if (m) return m[1] / m[2];
+  return parseFloat(t);
+};
+const fmtNum = n => {
+  if (n >= 20) return String(Math.round(n));
+  const whole = Math.floor(n + 1e-9), rest = n - whole;
+  const fr = [[0, ""], [.25, "¼"], [1/3, "⅓"], [.5, "½"], [2/3, "⅔"], [.75, "¾"], [1, ""]]
+    .reduce((a, b) => Math.abs(b[0] - rest) < Math.abs(a[0] - rest) ? b : a);
+  if (Math.abs(fr[0] - rest) < .04) { const w = whole + (fr[0] === 1 ? 1 : 0); return (w ? w : "") + (fr[1] ? (w ? " " : "") + fr[1] : "") || "0"; }
+  return String(Math.round(n * 10) / 10).replace(".", ",");
+};
+// Skalar talet/talen i början av en mängd, t.ex. "2 1/2 dl" eller "1-2 msk".
+function scaleAmount(amount, f) {
+  if (!amount || f === 1) return amount;
+  const N = "\\d+(?:[.,]\\d+)?(?:\\s+\\d+\\/\\d+|\\s*[½¼¾⅓⅔⅛]|\\/\\d+)?|[½¼¾⅓⅔⅛]";
+  const m = amount.match(new RegExp(`^(ca\\.?\\s*)?(${N})(?:\\s*([-–])\\s*(${N}))?(.*)$`, "i"));
+  if (!m) return amount;
+  const a = fmtNum(toNum(m[2]) * f), b = m[4] ? m[3] + fmtNum(toNum(m[4]) * f) : "";
+  return (m[1] || "") + a + b + m[5];
+}
+const baseServings = r => { const m = String(r.servings || "").match(/\d+/); return m ? +m[0] : 0; };
+const servLabel = (r, n) => { const rest = String(r.servings || "").replace(/^\D*\d+\s*/, "").trim(); return n + " " + (rest || "portioner"); };
+const portions = {};   // valt antal per recept (gäller tills appen laddas om)
+const factor = r => { const b = baseServings(r); return b ? (portions[r.id] || b) / b : 1; };
+const scaledIngs = r => ings(r).map(i => ({ ...i, amount: scaleAmount(i.amount, factor(r)) }));
+
 function viewRecipe(id) {
   const r = state.recipes.find(x => x.id === id);
   if (!r) return top("Recept", "recept") + `<div class="empty">Receptet finns inte.</div>`;
   return top(r.name, "recept/" + r.category, `<button class="act" data-go="andra/${r.id}">Ändra</button>`) + `
-    <div class="section">Ingredienser${r.servings ? `<span class="serv">${esc(/^\d+$/.test(r.servings) ? r.servings + " portioner" : r.servings)}</span>` : ""}</div>
-    <div class="list">${ings(r).map(i => `<div class="row ing"><span class="name">${esc(i.name)}</span><span class="amt">${esc(i.amount)}</span></div>`).join("") || `<div class="empty">Inga ingredienser</div>`}</div>
+    ${(() => { const b = baseServings(r), n = portions[r.id] || b;
+      return `<div class="section">Ingredienser${b ? `<span class="stepper"><button data-port="-1" data-rid="${r.id}" aria-label="Färre portioner">−</button>
+        <span class="cnt">${esc(servLabel(r, n))}</span><button data-port="1" data-rid="${r.id}" aria-label="Fler portioner">+</button></span>`
+        : r.servings ? `<span class="serv">${esc(r.servings)}</span>` : ""}</div>`; })()}
+    <div class="list">${scaledIngs(r).map(i => `<div class="row ing"><span class="name">${esc(i.name)}</span><span class="amt ${factor(r) !== 1 && i.amount ? "scaled" : ""}">${esc(i.amount)}</span></div>`).join("") || `<div class="empty">Inga ingredienser</div>`}</div>
     <button class="primary" data-add-recipe="${r.id}">Lägg till i handlelistan</button>
     ${r.instructions ? `<div class="section">Gör så här</div><div class="text">${esc(r.instructions)}</div>` : ""}`;
 }
@@ -419,11 +459,16 @@ $app.addEventListener("click", async e => {
     t.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === t));
     t.closest("form").category.value = d.cat; return;
   }
+  if (d.port) {
+    const r = state.recipes.find(x => x.id === d.rid), b = baseServings(r);
+    portions[r.id] = Math.max(1, (portions[r.id] || b) + +d.port); return render();
+  }
   if (d.addRecipe) {
     const r = state.recipes.find(x => x.id === d.addRecipe);
     const batch = writeBatch(db);
-    ings(r).forEach(i => batch.set(doc(collection(db, "items")),
-      { name: i.name, amount: i.amount || "", checked: false, recipe: r.name, createdAt: serverTimestamp() }));
+    const label = factor(r) !== 1 ? `${r.name} (${servLabel(r, portions[r.id])})` : r.name;
+    scaledIngs(r).forEach(i => batch.set(doc(collection(db, "items")),
+      { name: i.name, amount: i.amount || "", checked: false, recipe: label, createdAt: serverTimestamp() }));
     batch.commit();
     t.textContent = "Tillagt ✓"; t.classList.add("ok");
     setTimeout(() => { t.textContent = "Lägg till i handlelistan"; t.classList.remove("ok"); }, 1800);
