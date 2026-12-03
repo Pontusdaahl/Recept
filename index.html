@@ -35,6 +35,12 @@ button{cursor:pointer;}
 .top h1{font-family:var(--serif);font-weight:600;font-size:26px;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;}
 .search{margin-bottom:14px;}
 .search .inp{padding-left:42px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23857b6d' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 14px center/20px;}
+.hint-box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--muted);margin-bottom:14px;}
+.hint-box .linkbtn{display:block;}
+.note{font-size:13px;color:var(--faint);margin:10px 4px;}
+.secsel{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 6px;font-size:14px;max-width:48%;}
+.mv{background:none;border:1px solid var(--line);border-radius:8px;width:34px;height:34px;color:var(--accent);font-size:16px;}
+.mv:disabled{opacity:.3;}
 .home-btn{background:none;border:none;color:var(--accent);padding:8px 0 8px 12px;display:flex;align-items:center;}
 .home-btn svg{width:24px;height:24px;}
 .top .act{background:none;border:none;color:var(--accent);font-weight:500;font-size:16px;padding:8px 0 8px 8px;}
@@ -205,7 +211,7 @@ function parseRecipeText(text) {
 
 const catName = id => (CATS.find(c => c.id === id) || {}).name || "";
 
-const state = { user: undefined, items: [], recipes: [], loaded: false };
+const state = { user: undefined, items: [], recipes: [], loaded: false, learned: {}, store: null };
 let unsubs = [];
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -224,6 +230,12 @@ onAuthStateChanged(auth, user => {
   if (user) {
     unsubs.push(onSnapshot(collection(db, "items"), s => {
       state.items = s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byTime); state.loaded = true; render();
+    }));
+    unsubs.push(onSnapshot(collection(db, "learned"), s => {
+      state.learned = Object.fromEntries(s.docs.map(d => [d.id, d.data().section])); render();
+    }));
+    unsubs.push(onSnapshot(doc(db, "settings", "store"), d => {
+      state.store = d.exists() ? d.data() : null; render();
     }));
     unsubs.push(onSnapshot(collection(db, "recipes"), s => {
       state.recipes = s.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -266,7 +278,72 @@ function viewHome() {
   </div>`;
 }
 
+/* ---------- Butikens ordning ---------- */
+const DEFAULT_SECTIONS = ["Frukt och grönt", "Torrvaror", "Kryddor", "Konserver och såser", "Chark och pålägg",
+  "Kött och fisk", "Bröd", "Mejeri och ost", "Ägg", "Bakning", "Snacks och godis", "Dryck", "Frys", "Hushåll och hygien"];
+const OTHER = "Övrigt";
+// Ordlista: avdelning → nyckelord. Längsta träffande ordet vinner, så "kokosmjölk" hamnar inte under mjölk.
+const DICT = {
+  "Frukt och grönt": "färsk färska färskt äpple äpplen päron banan bananer apelsin citron lime clementin mandarin grapefrukt kiwi mango ananas melon vattenmelon druvor vindruvor jordgubbar hallon blåbär björnbär bär avokado tomat tomater körsbärstomater gurka sallad isbergssallad romansallad ruccola spenat bladspenat grönkål kål vitkål rödkål spetskål broccoli blomkål morot morötter palsternacka rotselleri selleri blekselleri purjolök lök gul lök rödlök schalottenlök salladslök vitlök potatis sötpotatis paprika chili chilifrukt jalapeño zucchini squash aubergine svamp champinjoner kantareller shiitakesvamp ingefära persilja dill basilika koriander gräslök mynta rädisor rödbetor fänkål sparris pumpa granatäpple fikon plommon persika nektarin sockerärter haricots verts majskolv groddar örter",
+  "Torrvaror": "pasta spaghetti penne tagliatelle pappardelle fusilli rigatoni makaroner lasagneplattor nudlar äggnudlar risnudlar ris jasminris basmatiris fullkornsris risottoris arborio bulgur couscous quinoa linser röda linser havregryn müsli flingor ströbröd panko olja olivolja rapsolja sesamolja nötter mandlar cashewnötter pinjenötter valnötter jordnötter frön solrosfrön pumpafrön chiafrön sesamfrön tacoskal",
+  "Kryddor": "salt flingsalt havssalt peppar svartpeppar vitpeppar kryddpeppar paprikapulver rökt paprikapulver curry currypulver spiskummin kummin kanel kardemumma muskot oregano timjan rosmarin torkad basilika chiliflakes cayennepeppar gurkmeja ingefärapulver vitlökspulver lökpulver lagerblad kryddmix tacokrydda buljong buljongtärning kycklingbuljong grönsaksbuljong köttbuljong hönsbuljong fiskbuljong fond kalvfond kycklingfond oxfond örtsalt citronpeppar nejlikor saffran garam masala chilipulver",
+  "Konserver och såser": "krossade tomater passerade tomater tomatpuré kokosmjölk kokosgrädde bönor kikärtor kidneybönor svarta bönor vita bönor majs majskorn tonfisk ketchup senap dijonsenap majonnäs soja sojasås japansk soja fisksås ostronsås sweet chili sriracha pesto salsa tacosås sås sylt lingonsylt honung oliver kapris sardeller ättika vinäger balsamvinäger chutney currypasta röd currypasta grön currypasta tahini jordnötssmör buljongkoncentrat",
+  "Chark och pålägg": "bacon pancetta skinka rökt skinka kokt skinka salami chorizo korv falukorv prinskorv grillkorv wienerkorv salsiccia prosciutto serranoskinka parmaskinka kalkonpålägg leverpastej pastej pålägg rostbiff kassler",
+  "Kött och fisk": "kött nötkött nötfärs blandfärs färs fläskfärs kycklingfärs lammfärs kyckling kycklingfilé kycklinglår kycklingbröst fläskfilé fläsk fläskkarré fläskkotlett sidfläsk entrecote oxfilé ryggbiff högrev biff lamm lammfiolar kalv lax laxfilé torsk torskfilé sej fisk räkor scampi musslor hummer krabba kräftor sill pulled pork älg vilt anka köttbullar",
+  "Bröd": "bröd limpa baguette ciabatta frallor fralla rostbröd formbröd toast hamburgerbröd korvbröd tortilla tortillabröd pitabröd naanbröd knäckebröd tunnbröd wraps bagel focaccia surdegsbröd",
+  "Mejeri och ost": "mjölk mellanmjölk standardmjölk lättmjölk filmjölk yoghurt grekisk yoghurt turkisk yoghurt grädde vispgrädde matlagningsgrädde crème fraiche creme fraiche gräddfil smör margarin bregott ost riven ost parmesan mozzarella fetaost halloumi cheddar mascarpone ricotta keso kvarg cream cheese philadelphia färskost havremjölk havredryck västerbottensost grevé prästost brie chèvre getost burrata pecorino gruyère",
+  "Ägg": "ägg äggula äggulor äggvita äggvitor",
+  "Bakning": "vetemjöl mjöl dinkelmjöl rågmjöl grahamsmjöl potatismjöl maizena majsstärkelse socker strösocker florsocker farinsocker muscovadosocker pärlsocker vaniljsocker vanilj vaniljstång bakpulver bikarbonat jäst torrjäst kakao choklad mörk choklad blockchoklad kokos kokosflingor russin mandelmassa sirap ljus sirap mörk sirap gelatin strössel kardemummakärnor",
+  "Snacks och godis": "chips godis popcorn nötmix dipp kex småkakor lakrits ostbågar chokladkaka",
+  "Dryck": "läsk cola juice apelsinjuice äppeljuice vatten kolsyrat vatten mineralvatten öl vin rödvin vitt vin kaffe te saft smoothie energidryck sodavatten tonic",
+  "Frys": "glass gröna ärtor ärter wokgrönsaker pommes frites pommes fiskpinnar frysta",
+  "Hushåll och hygien": "toapapper hushållspapper diskmedel disktabletter tvättmedel sköljmedel schampo balsam tvål handtvål tandkräm tandborste deodorant blöjor soppåsar plastpåsar fryspåsar bakplåtspapper aluminiumfolie folie plastfolie servetter batterier värmeljus rengöring disksvamp",
+};
+const MULTI = new Set(["gul lök", "rökt paprikapulver", "torkad basilika", "garam masala", "krossade tomater", "passerade tomater", "svarta bönor", "vita bönor", "japansk soja", "sweet chili", "röd currypasta", "grön currypasta", "rökt skinka", "kokt skinka", "pulled pork", "grekisk yoghurt", "turkisk yoghurt", "crème fraiche", "creme fraiche", "riven ost", "cream cheese", "mörk choklad", "ljus sirap", "mörk sirap", "kolsyrat vatten", "vitt vin", "gröna ärtor", "pommes frites", "haricots verts", "röda linser"]);
+const KEYWORDS = Object.entries(DICT).flatMap(([sec, words]) => {
+  // Flerordsnyckelord står med mellanslag; dela på dubbla ord genom att lista vanliga par först.
+  const list = []; const parts = words.split(" ");
+  for (let i = 0; i < parts.length; i++) {
+    const two = parts[i] + " " + parts[i + 1];
+    if (MULTI.has(two)) { list.push(two); i++; } else list.push(parts[i]);
+  }
+  return list.map(w => [w, sec]);
+});
+const itemKey = name => norm(name).trim().replace(/\//g, " ").replace(/\s+/g, " ").slice(0, 300) || "_";
+const sections = () => state.store?.sections?.length ? state.store.sections : DEFAULT_SECTIONS;
+function sectionOf(name) {
+  const secs = sections(), key = itemKey(name);
+  const learned = state.learned[key];
+  if (learned && (secs.includes(learned) || learned === OTHER)) return learned;
+  if (/^frys(t|ta)\b/.test(key) && secs.includes("Frys")) return "Frys";
+  // Poäng: längre ord vinner, och ord som avslutar ett (sammansatt) ord väger tyngst – "pastasås" är en sås.
+  let best = null;
+  const L = /[a-zåäöéèü]/;
+  for (const [w, sec] of KEYWORDS) {
+    if (!secs.includes(sec)) continue;
+    let score = 0;
+    for (let i = key.indexOf(w); i >= 0; i = key.indexOf(w, i + 1)) {
+      const startOk = i === 0 || !L.test(key[i - 1]), endOk = i + w.length === key.length || !L.test(key[i + w.length]);
+      if (w.length <= 3 && !endOk) continue;          // korta ord: bara som slutet av ett ord
+      if (w === "te" && !startOk) continue;           // "te" bara som eget ord
+      score = Math.max(score, w.length + (endOk ? 10 : 0));
+    }
+    if (score && (!best || score > best[0])) best = [score, sec];
+  }
+  return best ? best[1] : OTHER;
+}
+
+let listEdit = false;   // "Ordna"-läge: välj avdelning per vara
+
 function itemRow(i) {
+  if (listEdit && !i.checked) {
+    const cur = sectionOf(i.name);
+    return `<div class="row item">
+      <span class="name">${esc(i.name)}${i.amount ? `<div class="sub">${esc(i.amount)}</div>` : ""}</span>
+      <select class="secsel" data-sec-item="${esc(i.name)}">${[...sections(), OTHER].map(sn =>
+        `<option ${sn === cur ? "selected" : ""}>${esc(sn)}</option>`).join("")}</select>
+    </div>`;
+  }
   return `<div class="row item ${i.checked ? "done" : ""}" data-toggle="${i.id}">
     <span class="check">${i.checked ? "✓" : ""}</span>
     <span class="name">${esc(i.name)}${i.recipe ? `<div class="sub">${esc(i.recipe)}</div>` : ""}</span>
@@ -277,13 +354,18 @@ function itemRow(i) {
 
 function viewList() {
   const todo = state.items.filter(i => !i.checked), done = state.items.filter(i => i.checked);
-  return top("Handlelista", "") + `
+  // Gruppera varorna efter butikens ordning.
+  const order = [...sections(), OTHER];
+  const groups = order.map(sec => [sec, todo.filter(i => sectionOf(i.name) === sec)]).filter(g => g[1].length);
+  return top("Handlelista", "", `<button class="act" data-act="listEdit">${listEdit ? "Klar" : "Ordna"}</button>`) + `
+    ${listEdit ? `<div class="hint-box">Välj rätt avdelning för varorna. Appen kommer ihåg valet till nästa gång.
+      <button class="linkbtn" data-go="butik">Ändra butikens ordning ›</button></div>` : ""}
     <form class="add" id="addItem">
       <input class="inp" name="name" placeholder="Lägg till vara…" autocomplete="off" enterkeyhint="done">
       <button class="plus" aria-label="Lägg till">+</button>
     </form>
     ${!state.loaded ? `<div class="empty">Laddar…</div>` :
-      todo.length ? `<div class="list">${todo.map(itemRow).join("")}</div>`
+      todo.length ? groups.map(([sec, its]) => `<div class="section">${esc(sec)}</div><div class="list">${its.map(itemRow).join("")}</div>`).join("")
                   : `<div class="list"><div class="empty">${done.length ? "Allt är avbockat 🎉" : "Listan är tom"}</div></div>`}
     ${done.length ? `<div class="section">Avbockat (${done.length})<button data-act="clearDone">Rensa</button></div>
       <div class="list">${done.map(itemRow).join("")}</div>` : ""}`;
@@ -316,6 +398,23 @@ function searchResults() {
   return `<div class="list">${rs.map(r =>
     `<button class="row" data-go="r/${r.id}"><span class="name">${esc(r.name)}<div class="sub">${catName(r.category)}</div></span><span class="chev">›</span></button>`).join("")}</div>`;
 }
+
+function viewStore() {
+  const secs = sections();
+  return top("Butikens ordning", "lista") + `
+    <div class="hint-box" style="margin-top:0">Avdelningarna i den ordning du går genom butiken. Handlelistan sorteras efter den här listan.</div>
+    <div class="list">${secs.map((sn, i) => `<div class="row">
+      <span class="name">${i + 1}. ${esc(sn)}</span>
+      <button class="mv" data-sec-move="${i}" data-dir="-1" ${i ? "" : "disabled"} aria-label="Flytta upp">↑</button>
+      <button class="mv" data-sec-move="${i}" data-dir="1" ${i < secs.length - 1 ? "" : "disabled"} aria-label="Flytta ner">↓</button>
+      <button class="x" data-sec-del="${i}" aria-label="Ta bort">×</button></div>`).join("")}</div>
+    <form class="add" id="addSection" style="margin-top:14px">
+      <input class="inp" name="name" placeholder="Ny avdelning…" autocomplete="off">
+      <button class="plus" aria-label="Lägg till">+</button>
+    </form>
+    <div class="note">Varor som inte passar någonstans hamnar under ”${OTHER}” sist i listan.</div>`;
+}
+const saveSections = secs => setDoc(doc(db, "settings", "store"), { sections: secs });
 
 function viewCats() {
   return top("Recept", "") + `
@@ -512,6 +611,7 @@ function render() {
   if (rl.spinning) return;
   if (p === "lista") html = viewList();
   else if (p === "roulette") html = viewRoulette();
+  else if (p === "butik") html = viewStore();
   else if (p === "recept" && a) html = viewCat(a);
   else if (p === "grupp") html = viewGroup(a);
   else if (p === "recept") html = viewCats();
@@ -542,6 +642,16 @@ $app.addEventListener("click", async e => {
     rl.pick = null; return render();
   }
   if (d.act === "spin") return spin(t);
+  if (d.act === "listEdit") { listEdit = !listEdit; return render(); }
+  if (d.secMove !== undefined) {
+    const secs = [...sections()], i = +d.secMove, j = i + +d.dir;
+    [secs[i], secs[j]] = [secs[j], secs[i]]; return saveSections(secs);
+  }
+  if (d.secDel !== undefined) {
+    const secs = [...sections()];
+    if (!confirm(`Ta bort avdelningen ”${secs[+d.secDel]}”?`)) return;
+    secs.splice(+d.secDel, 1); return saveSections(secs);
+  }
   if (d.cat) {
     t.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === t));
     t.closest("form").category.value = d.cat; return;
@@ -594,6 +704,12 @@ $app.addEventListener("click", async e => {
   if (d.act === "logout") { if (confirm("Logga ut?")) signOut(auth); }
 });
 
+$app.addEventListener("change", e => {
+  const n = e.target.dataset?.secItem;
+  if (n === undefined) return;
+  setDoc(doc(db, "learned", itemKey(n)), { section: e.target.value });
+});
+
 $app.addEventListener("input", e => {
   if (e.target.id !== "search") return;
   searchQ = e.target.value;
@@ -617,6 +733,11 @@ $app.addEventListener("submit", async e => {
     const err = document.getElementById("err"); err.textContent = "";
     try { await signInWithEmailAndPassword(auth, f.email.value.trim(), f.pw.value); }
     catch { err.textContent = "Fel e-post eller lösenord."; }
+  }
+  if (f.id === "addSection") {
+    const name = f.name.value.trim(); if (!name) return;
+    if (!sections().includes(name)) saveSections([...sections(), name]);
+    f.name.value = ""; return;
   }
   if (f.id === "addItem") {
     const name = f.name.value.trim(); if (!name) return;
