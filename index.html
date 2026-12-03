@@ -33,6 +33,8 @@ button{cursor:pointer;}
 .top{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:14px;}
 .back{background:none;border:none;font-size:28px;line-height:1;padding:4px 10px 4px 0;color:var(--accent);}
 .top h1{font-family:var(--serif);font-weight:600;font-size:26px;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;}
+.search{margin-bottom:14px;}
+.search .inp{padding-left:42px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23857b6d' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 14px center/20px;}
 .home-btn{background:none;border:none;color:var(--accent);padding:8px 0 8px 12px;display:flex;align-items:center;}
 .home-btn svg{width:24px;height:24px;}
 .top .act{background:none;border:none;color:var(--accent);font-weight:500;font-size:16px;padding:8px 0 8px 8px;}
@@ -260,8 +262,37 @@ const catRow = (name, n, go) =>
   `<button class="row cat" data-go="${go}"><span class="name">${name}<div class="sub">${n} recept</div></span><span class="chev">›</span></button>`;
 const countIn = ids => state.recipes.filter(r => ids.includes(r.category)).length;
 
+/* ---------- Sök ---------- */
+let searchQ = "";
+const norm = t => String(t || "").toLowerCase();
+function searchRecipes(q) {
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return state.recipes.map(r => {
+    const c = CATS.find(x => x.id === r.category) || {};
+    const g = GROUPS.find(x => x.id === c.group) || {};
+    const name = norm(r.name);
+    const hay = [name, norm(c.name), norm(g.name), ...ings(r).map(i => norm(i.name))].join(" ");
+    if (!words.every(w => hay.includes(w))) return null;
+    // Träffar i namnet först, sedan i kategori/ingredienser.
+    const score = words.filter(w => name.includes(w)).length * 10 + (name.startsWith(words[0]) ? 5 : 0);
+    return { r, score };
+  }).filter(Boolean).sort((a, b) => b.score - a.score || a.r.name.localeCompare(b.r.name, "sv")).map(x => x.r);
+}
+function searchResults() {
+  const rs = searchRecipes(searchQ);
+  if (!rs.length) return `<div class="list"><div class="empty">Inga recept matchar ”${esc(searchQ)}”</div></div>`;
+  return `<div class="list">${rs.map(r =>
+    `<button class="row" data-go="r/${r.id}"><span class="name">${esc(r.name)}<div class="sub">${catName(r.category)}</div></span><span class="chev">›</span></button>`).join("")}</div>`;
+}
+
 function viewCats() {
-  return top("Recept", "") + `<div class="list">${GROUPS.map(g => {
+  return top("Recept", "") + `
+    <div class="search"><input class="inp" id="search" type="search" placeholder="Sök recept, t.ex. carbonara eller sås" value="${esc(searchQ)}" autocomplete="off" enterkeyhint="search"></div>
+    <div id="searchOut">${searchQ.trim() ? searchResults() : catList()}</div>`;
+}
+function catList() {
+  return `<div class="list">${GROUPS.map(g => {
     const cs = groupCats(g.id);
     return catRow(g.name, countIn(cs.map(c => c.id)), cs.length > 1 ? "grupp/" + g.id : "recept/" + cs[0].id);
   }).join("")}</div>`;
@@ -460,8 +491,10 @@ function render() {
   // Behåll texten i "Lägg till vara" om listan uppdateras medan man skriver.
   const draft = document.querySelector("#addItem input");
   const keep = draft && document.activeElement === draft ? draft.value : null;
+  const searchFocused = document.activeElement?.id === "search";
   $app.innerHTML = html;
   if (keep !== null) { const i = document.querySelector("#addItem input"); if (i) { i.value = keep; i.focus(); } }
+  if (searchFocused) { const i = document.getElementById("search"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
 }
 
 /* ---------- Händelser ---------- */
@@ -522,7 +555,14 @@ $app.addEventListener("click", async e => {
   if (d.act === "logout") { if (confirm("Logga ut?")) signOut(auth); }
 });
 
+$app.addEventListener("input", e => {
+  if (e.target.id !== "search") return;
+  searchQ = e.target.value;
+  document.getElementById("searchOut").innerHTML = searchQ.trim() ? searchResults() : catList();
+});
+
 $app.addEventListener("keydown", e => {
+  if (e.target.id === "search" && e.key === "Enter") { e.preventDefault(); e.target.blur(); return; }
   if (e.key !== "Enter" || !e.target.closest(".ingrow")) return;
   e.preventDefault();
   const row = e.target.closest(".ingrow");
