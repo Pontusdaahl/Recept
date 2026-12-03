@@ -172,6 +172,37 @@ function parseIng(line) {
   return { name: cap(m[3].trim()), amount: [m[1].trim(), m[2]].filter(Boolean).join(" ") };
 }
 
+// Tolkar ett helt recept i textform:
+//   Namn: … / Portioner: … / Kategori: … / Ingredienser: (rader) / Gör så här: (rader)
+// Saknas rubriker räknas alla rader som ingredienser.
+function parseRecipeText(text) {
+  const out = { name: "", servings: "", category: "", ingredients: [], instructions: "" };
+  const lines = text.replace(/\r/g, "").split("\n");
+  const head = l => l.trim().replace(/^#+\s*|\*\*/g, "").replace(/:$/, "").trim().toLowerCase();
+  if (!lines.some(l => /^(ingredienser|gör så här|instruktioner|tillagning)$/.test(head(l)))) {
+    out.ingredients = lines; return out;
+  }
+  let sec = "", instr = [];
+  for (const raw of lines) {
+    const l = raw.replace(/\*\*/g, "").trim();
+    const kv = l.match(/^(namn|titel|portioner|antal portioner|kategori)\s*:\s*(.+)$/i);
+    if (kv) {
+      const k = kv[1].toLowerCase(), v = kv[2].trim();
+      if (k === "namn" || k === "titel") out.name = v;
+      else if (k.includes("portioner")) out.servings = v.replace(/\s*portioner$/i, "");
+      else { const c = CATS.find(c => norm(c.name) === norm(v) || c.id === norm(v)); if (c) out.category = c.id; }
+      continue;
+    }
+    const h = head(l);
+    if (h === "ingredienser") { sec = "ing"; continue; }
+    if (/^(gör så här|instruktioner|tillagning)$/.test(h)) { sec = "ins"; continue; }
+    if (sec === "ing") out.ingredients.push(l);
+    else if (sec === "ins") instr.push(raw.trimEnd());
+  }
+  out.instructions = instr.join("\n").trim();
+  return out;
+}
+
 const catName = id => (CATS.find(c => c.id === id) || {}).name || "";
 
 const state = { user: undefined, items: [], recipes: [], loaded: false };
@@ -411,10 +442,10 @@ function viewForm(r, cat) {
         ${IMPORT_URL ? `<div class="lbl">Hämta från länk</div>
         <div class="add"><input class="inp" id="impUrl" type="url" inputmode="url" placeholder="Klistra in länk, t.ex. från ICA" autocomplete="off">
           <button type="button" class="plus" data-act="fetchUrl">Hämta</button></div>
-        <button type="button" class="linkbtn" data-act="togglePaste">…eller klistra in ingredienser som text</button>`
-        : `<div class="lbl">Klistra in ingredienser som text</div>`}
+        <button type="button" class="linkbtn" data-act="togglePaste">…eller klistra in recept som text</button>`
+        : `<div class="lbl">Klistra in recept som text</div>`}
         <div id="pasteBox" ${IMPORT_URL ? "hidden" : ""}>
-          <textarea class="inp" id="impText" placeholder="Kopiera ingredienslistan från receptsidan och klistra in här. En ingrediens per rad."></textarea>
+          <textarea class="inp" id="impText" placeholder="Klistra in ingredienslistan (en per rad) – eller ett helt recept med rubrikerna Namn, Portioner, Kategori, Ingredienser och Gör så här."></textarea>
           <div class="add" style="margin-top:8px"><button type="button" class="plus" style="flex:1;padding:12px" data-act="parseText">Lägg in ingredienser</button></div>
         </div>
         <div class="status" id="impStatus"></div>
@@ -540,10 +571,18 @@ $app.addEventListener("click", async e => {
   if (d.act === "togglePaste") { const b = document.getElementById("pasteBox"); b.hidden = !b.hidden; if (!b.hidden) document.getElementById("impText").focus(); return; }
   if (d.act === "parseText") {
     const ta = document.getElementById("impText");
-    const list = ta.value.split("\n").map(parseIng).filter(Boolean);
-    if (!list.length) return impStatus("Klistra in några rader först.", "bad");
-    fillIngredients(list); ta.value = "";
-    return impStatus(`La in ${list.length} ingredienser. Kolla igenom och tryck Spara.`, "good");
+    const rec = parseRecipeText(ta.value);
+    const f = document.getElementById("recipeForm");
+    const list = rec.ingredients.map(parseIng).filter(Boolean);
+    if (!list.length && !rec.name) return impStatus("Klistra in några rader först.", "bad");
+    if (rec.name) f.name.value = rec.name;
+    if (rec.servings) f.servings.value = rec.servings;
+    if (rec.category) f.querySelector(`[data-cat="${rec.category}"]`)?.click();
+    if (rec.instructions) f.instructions.value = rec.instructions;
+    if (list.length) fillIngredients(list);
+    ta.value = "";
+    return impStatus(rec.name ? `La in ”${rec.name}” med ${list.length} ingredienser. Kolla igenom och tryck Spara.`
+                              : `La in ${list.length} ingredienser. Kolla igenom och tryck Spara.`, "good");
   }
   if (d.act === "delIng") { const rows = document.querySelectorAll(".ingrow");
     if (rows.length > 1) t.closest(".ingrow").remove(); else rows[0].querySelectorAll("input").forEach(i => i.value = ""); return; }
