@@ -70,6 +70,11 @@ button{cursor:pointer;}
 .inp{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:17px;}
 .inp:focus{outline:none;border-color:var(--accent);}
 textarea.inp{min-height:180px;resize:vertical;line-height:1.5;}
+.mic{flex-shrink:0;width:52px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--accent);display:grid;place-items:center;}
+.mic svg{width:24px;height:24px;}
+.mic.on{background:var(--accent);color:#fff;border-color:var(--accent);animation:pulse 1.2s infinite;}
+@keyframes pulse{50%{opacity:.6}}
+.listening{color:var(--accent);text-align:center;}
 .plus{flex-shrink:0;width:52px;border:none;border-radius:12px;background:var(--accent);color:#fff;font-size:26px;}
 .check{flex-shrink:0;width:28px;height:28px;border-radius:50%;border:2px solid var(--faint);display:grid;place-items:center;
   color:#fff;font-size:16px;font-weight:600;}
@@ -245,7 +250,37 @@ onAuthStateChanged(auth, user => {
   render();
 });
 
-const addItem = (name, recipe = null) => addDoc(collection(db, "items"), { name, checked: false, recipe, createdAt: serverTimestamp() });
+const addItem = (name, recipe = null, amount = "") => addDoc(collection(db, "items"), { name, amount, checked: false, recipe, createdAt: serverTimestamp() });
+
+/* ---------- Röstinmatning ---------- */
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+let listening = false, recognizer = null;
+const NUMWORDS = { en: 1, ett: 1, två: 2, tre: 3, fyra: 4, fem: 5, sex: 6, sju: 7, åtta: 8, nio: 9, tio: 10, tolv: 12, femton: 15, tjugo: 20, halv: "½", halvt: "½", halva: "½" };
+// "Lägg till gul lök, mjölk och tre ägg" → Gul lök, Mjölk, Ägg (3)
+function speechToItems(text) {
+  return text.toLowerCase()
+    .replace(/^\s*(och\s+)?(lägg till|lägga till|lägg in|köp|vi behöver)\s+/i, "")
+    .split(/\s*(?:,|\boch\b|\bsamt\b)\s*/)
+    .map(t => t.replace(/[.!?]+$/, "").trim()
+      .replace(/^(\S+)(?=\s)/, w => NUMWORDS[w] !== undefined ? String(NUMWORDS[w]) : w))
+    .filter(Boolean)
+    .map(parseIng).filter(Boolean);
+}
+function addSpoken(text) {
+  const list = speechToItems(text);
+  list.forEach(i => addItem(i.name, null, i.amount));
+  if (list.length) toast("Lade till: " + list.map(i => i.name).join(", "));
+}
+function toggleMic() {
+  if (listening) { recognizer?.stop(); return; }
+  recognizer = new SpeechRec();
+  recognizer.lang = "sv-SE"; recognizer.interimResults = false; recognizer.maxAlternatives = 1;
+  recognizer.onresult = e => addSpoken([...e.results].map(r => r[0].transcript).join(" "));
+  recognizer.onerror = e => { if (e.error === "not-allowed") toast("Appen får inte använda mikrofonen"); else if (e.error !== "no-speech" && e.error !== "aborted") toast("Röstinmatningen fungerade inte"); };
+  recognizer.onend = () => { listening = false; render(); };
+  listening = true; render();
+  try { recognizer.start(); } catch { listening = false; render(); }
+}
 
 /* ---------- Navigering (hash) ---------- */
 const route = () => location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
@@ -366,8 +401,11 @@ function viewList() {
       <button class="linkbtn" data-go="butik">Ändra butikens ordning ›</button></div>` : ""}
     <form class="add" id="addItem">
       <input class="inp" name="name" placeholder="Lägg till vara…" autocomplete="off" enterkeyhint="done">
+      ${SpeechRec ? `<button type="button" class="mic ${listening ? "on" : ""}" data-act="mic" aria-label="Prata in vara">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ""}
       <button class="plus" aria-label="Lägg till">+</button>
     </form>
+    ${listening ? `<div class="hint-box listening">Lyssnar… säg t.ex. ”gul lök, mjölk och tre ägg”</div>` : ""}
     ${!state.loaded ? `<div class="empty">Laddar…</div>` :
       todo.length ? groups.map(([sec, its]) => `<div class="section">${esc(sec)}</div><div class="list">${its.map(itemRow).join("")}</div>`).join("")
                   : `<div class="list"><div class="empty">${done.length ? "Allt är avbockat 🎉" : "Listan är tom"}</div></div>`}
@@ -646,6 +684,7 @@ $app.addEventListener("click", async e => {
     rl.pick = null; return render();
   }
   if (d.act === "spin") return spin(t);
+  if (d.act === "mic") return toggleMic();
   if (d.act === "listEdit") { listEdit = !listEdit; return render(); }
   if (d.secMove !== undefined) {
     const secs = [...sections()], i = +d.secMove, j = i + +d.dir;
